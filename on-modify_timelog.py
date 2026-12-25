@@ -17,7 +17,7 @@ Backdate: add a plain-number annotation when starting/stopping to backdate:
   task <id> stop;  task <id> annotate 10   → stop  recorded 10 minutes ago
 
 Install: ~/.task/hooks/on-modify_timelog.py
-Version: 1.1.0
+Version: 2.2.2
 """
 import os as _os_timing, time as _time_module
 if _os_timing.environ.get('TW_TIMING'):
@@ -114,7 +114,7 @@ from pathlib import Path
 
 CONFIG_FILE = Path.home() / '.task' / 'config' / 'timelog.rc'
 DEFAULT_FILE = Path.home() / '.task' / 'time' / 'tw.timeclock'
-VERSION = '1.1.0'
+VERSION = '2.2.2'
 
 
 def get_config(key: str, default: str = '') -> str:
