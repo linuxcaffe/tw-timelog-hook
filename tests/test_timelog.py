@@ -46,6 +46,18 @@ def test_a_stop_is_logged(run):
     assert first.startswith('i ') and 'home:shed' in first and second.startswith('o ')
 
 
+@pytest.mark.parametrize('tags, expected', [
+    ([], ''),
+    (['home'], 'home:, '),
+    (['home', 'outside'], 'home:, outside:, '),
+])
+def test_each_tag_is_a_separate_timeclock_field(run, tags, expected):
+    task = {**TASK, 'tags': tags}
+    assert run({**task, 'start': ago(10)}, task)[0] == task
+    first = run.log.read_text().splitlines()[0]
+    assert first.endswith(f"; {expected}uuid:{task['uuid']}")
+
+
 def test_a_start_can_be_backdated(run):
     """2.2.2: timedelta was used but not imported, so this crashed."""
     out, said = run(TASK, {**TASK, 'start': ago(0), **note('15')})

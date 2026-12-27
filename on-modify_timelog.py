@@ -234,8 +234,9 @@ def main() -> None:
         tags    = new.get('tags', [])
         uuid    = new['uuid']
 
-        tag_str = ', '.join(tags)
-        comment = f'; {tag_str}  uuid:{uuid}' if tag_str else f'; uuid:{uuid}'
+        fields = [f'{tag}:' for tag in tags]
+        fields.append(f'uuid:{uuid}')
+        comment = '; ' + ', '.join(fields)
 
         task_entry = (
             f'i {tc_ts(started)} {project}  {desc}  {comment}\n'
