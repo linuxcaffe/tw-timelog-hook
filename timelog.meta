@@ -2,7 +2,7 @@
 # Records task start and stop times in an hledger timeclock file
 
 name=timelog
-version=2.2.2
+version=2.2.3
 type=hook
 description=Records task start and stop times in an hledger timeclock file
 repo=https://github.com/linuxcaffe/tw-timelog-hook
