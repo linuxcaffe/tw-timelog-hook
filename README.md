@@ -31,6 +31,12 @@
 ## USAGE
 With this hook installed, timelog (eg. task.timeclock file) entries are automatically created with taskwarrior start/stop commands. Because the timecklock file is simple and human-readable text, it's easily modified in your $EDITOR of choice. A great variety of report and options can be run using ledger (`man ledger`) or hledger (`hledger<CR>`). Working with timeclock (timelog) files is even easier using "[t](https://github.com/linuxcaffe/t)".
 
+When a task stops, the hook prefixes its timeclock description with `*` for a
+pending task or `!` for a completed task, followed by the number of annotations.
+For example, `* (2) develop timelog-hook` means the task is still pending and
+has two annotations. A numeric annotation used to backdate the stop doesn't
+count. Other statuses keep the original description.
+
 ## CREDITS
 
 This hook is based entirely on https://gist.github.com/wbsch/d977b0ac29aa1dfa4437 by Wilhelm Schürmann in 2015, and it works just great! I'm expanding the gist to a github repo to provide documentation and tweaks where needed.

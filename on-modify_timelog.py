@@ -234,6 +234,11 @@ def main() -> None:
         tags    = new.get('tags', [])
         uuid    = new['uuid']
 
+        marker = {'pending': '*', 'completed': '!'}.get(new.get('status'))
+        if marker:
+            count = len(new.get('annotations', []))
+            desc = f'{marker} ({count}) {desc}'
+
         fields = [f'{tag}:' for tag in tags]
         fields.append(f'uuid:{uuid}')
         comment = '; ' + ', '.join(fields)

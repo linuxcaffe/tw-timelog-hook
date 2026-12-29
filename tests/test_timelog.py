@@ -24,8 +24,9 @@ def note(text):
 @pytest.fixture
 def run(tmp_path):
     def go(old, new):
+        env = {**os.environ, 'HOME': str(tmp_path), 'USERPROFILE': str(tmp_path)}
         r = subprocess.run([sys.executable, str(HOOK)], input=f'{json.dumps(old)}\n{json.dumps(new)}\n',
-                           capture_output=True, text=True, env={**os.environ, 'HOME': str(tmp_path)})
+                           capture_output=True, text=True, env=env)
         assert r.returncode == 0, r.stderr
         lines = r.stdout.splitlines()
         return json.loads(lines[-1] if lines[-1].startswith('{') else lines[0]), r.stdout
@@ -42,8 +43,25 @@ def test_an_edit_passes_through_unlogged(run):
 
 def test_a_stop_is_logged(run):
     assert run({**TASK, 'start': ago(30)}, TASK)[0] == TASK
-    first, second = run.log.read_text().splitlines()[:2]
-    assert first.startswith('i ') and 'home:shed' in first and second.startswith('o ')
+    first, second = run.log.read_text(encoding='utf-8').splitlines()[:2]
+    assert first.startswith('i ') and second.startswith('o ')
+    assert f"home:shed  * (0) {TASK['description']}  ;" in first
+
+
+@pytest.mark.parametrize('status, prefix', [
+    ('pending', '* (2) '),
+    ('completed', '! (2) '),
+    ('deleted', ''),
+])
+def test_stop_uses_final_status_and_annotation_count(run, status, prefix):
+    old = {**TASK, 'start': ago(30)}
+    new = {**TASK, 'status': status, 'annotations': [
+        {'entry': ago(20), 'description': 'first note'},
+        {'entry': ago(10), 'description': 'second note'},
+    ]}
+    assert run(old, new)[0] == new
+    first = run.log.read_text(encoding='utf-8').splitlines()[0]
+    assert first.endswith(f"home:shed  {prefix}{TASK['description']}  ; start:, uuid:{TASK['uuid']}")
 
 
 @pytest.mark.parametrize('tags, expected', [
@@ -68,5 +86,7 @@ def test_a_start_can_be_backdated(run):
 def test_a_stop_can_be_backdated(run):
     out, said = run({**TASK, 'start': ago(60)}, {**TASK, **note('20')})
     assert 'annotations' not in out and '20m ago' in said
-    i, o = [datetime.strptime(' '.join(l.split()[1:3]), '%Y/%m/%d %H:%M:%S') for l in run.log.read_text().splitlines()[:2]]
+    lines = run.log.read_text(encoding='utf-8').splitlines()
+    assert 'home:shed  * (0) ' in lines[0]
+    i, o = [datetime.strptime(' '.join(l.split()[1:3]), '%Y/%m/%d %H:%M:%S') for l in lines[:2]]
     assert timedelta(minutes=39) <= o - i <= timedelta(minutes=41)
