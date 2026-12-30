@@ -109,7 +109,7 @@ if __name__ == '__main__':
 import calendar
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 CONFIG_FILE = Path.home() / '.task' / 'config' / 'timelog.rc'
@@ -143,6 +143,35 @@ def dt_to_tw(d: datetime) -> str:
 def to_local(d: datetime) -> datetime:
     """Convert UTC datetime to local time."""
     return datetime.fromtimestamp(calendar.timegm(d.timetuple()))
+
+
+def to_utc(d: datetime) -> datetime:
+    """Convert local datetime to UTC."""
+    return datetime.fromtimestamp(d.timestamp(), tz=timezone.utc).replace(tzinfo=None)
+
+
+def format_duration(delta: timedelta) -> str:
+    """Format elapsed duration concisely (e.g. '45s', '35m', '1h 35m')."""
+    total_seconds = max(0, int(delta.total_seconds()))
+    if total_seconds < 60:
+        return f'{total_seconds}s'
+    total_minutes = total_seconds // 60
+    if total_minutes < 60:
+        return f'{total_minutes}m'
+    hours, minutes = divmod(total_minutes, 60)
+    return f'{hours}h {minutes}m' if minutes else f'{hours}h'
+
+
+def add_annotation(task: dict, entry_dt: datetime, description: str) -> dict:
+    """Return a copy of task with an annotation appended."""
+    task = dict(task)
+    annotations = list(task.get('annotations', []))
+    annotations.append({
+        'entry': dt_to_tw(to_utc(entry_dt)),
+        'description': description,
+    })
+    task['annotations'] = annotations
+    return task
 
 
 def tc_ts(d: datetime) -> str:
@@ -269,6 +298,9 @@ def main() -> None:
         tc_path.parent.mkdir(parents=True, exist_ok=True)
         with tc_path.open('a', encoding='utf-8') as f:
             f.write(entry)
+
+        duration = format_duration(stopped - started)
+        new = add_annotation(new, stopped, f'timelog: (duration: {duration}) {tc_path}')
 
     print(json.dumps(new))
 
