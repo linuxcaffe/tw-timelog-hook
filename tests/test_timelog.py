@@ -1,6 +1,7 @@
 """The on-modify hook, run as Taskwarrior runs it, in a throwaway HOME."""
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -40,8 +41,13 @@ def test_an_edit_passes_through_unlogged(run):
     assert not run.log.exists()
 
 
+def without_annotations(task):
+    return {k: v for k, v in task.items() if k != 'annotations'}
+
+
 def test_a_stop_is_logged(run):
-    assert run({**TASK, 'start': ago(30)}, TASK)[0] == TASK
+    out, _ = run({**TASK, 'start': ago(30)}, TASK)
+    assert without_annotations(out) == TASK
     first, second = run.log.read_text().splitlines()[:2]
     assert first.startswith('i ') and 'home:shed' in first and second.startswith('o ')
 
@@ -53,7 +59,8 @@ def test_a_stop_is_logged(run):
 ])
 def test_each_tag_is_a_separate_timeclock_field(run, tags, expected):
     task = {**TASK, 'tags': tags}
-    assert run({**task, 'start': ago(10)}, task)[0] == task
+    out, _ = run({**task, 'start': ago(10)}, task)
+    assert without_annotations(out) == task
     first = run.log.read_text().splitlines()[0]
     assert first.endswith(f"; {expected}uuid:{task['uuid']}")
 
@@ -67,6 +74,63 @@ def test_a_start_can_be_backdated(run):
 
 def test_a_stop_can_be_backdated(run):
     out, said = run({**TASK, 'start': ago(60)}, {**TASK, **note('20')})
-    assert 'annotations' not in out and '20m ago' in said
+    assert '20m ago' in said
+    annos = out.get('annotations', [])
+    assert len(annos) == 1
+    assert annos[0]['description'] == f'timelog: (duration: 40m) {run.log}'
     i, o = [datetime.strptime(' '.join(l.split()[1:3]), '%Y/%m/%d %H:%M:%S') for l in run.log.read_text().splitlines()[:2]]
     assert timedelta(minutes=39) <= o - i <= timedelta(minutes=41)
+
+
+@pytest.mark.parametrize('minutes, expected', [
+    (35, '35m'),
+    (95, '1h 35m'),
+    (120, '2h'),
+])
+def test_stop_annotates_task_with_duration_and_file(run, minutes, expected):
+    out, _ = run({**TASK, 'start': ago(minutes)}, TASK)
+    annos = out.get('annotations', [])
+    assert len(annos) == 1
+    assert annos[0]['description'] == f'timelog: (duration: {expected}) {run.log}'
+    entry_utc = datetime.strptime(annos[0]['entry'], '%Y%m%dT%H%M%SZ')
+    assert abs(datetime.utcnow() - entry_utc) < timedelta(seconds=10)
+
+
+def test_stop_annotates_subminute_duration_in_seconds(run):
+    start_30s = (datetime.utcnow() - timedelta(seconds=30)).strftime('%Y%m%dT%H%M%SZ')
+    out, _ = run({**TASK, 'start': start_30s}, TASK)
+    annos = out.get('annotations', [])
+    assert len(annos) == 1
+    assert re.fullmatch(rf'timelog: \(duration: (?:3[0-5])s\) {re.escape(str(run.log))}', annos[0]['description'])
+
+
+def test_stop_preserves_existing_annotations(run):
+    existing = note('existing user note')
+    out, _ = run({**TASK, **existing, 'start': ago(15)}, {**TASK, **existing})
+    descs = [a['description'] for a in out['annotations']]
+    assert descs == ['existing user note', f'timelog: (duration: 15m) {run.log}']
+
+
+def test_stop_annotation_entry_matches_backdated_timeclock_out(run):
+    out, _ = run({**TASK, 'start': ago(60)}, {**TASK, **note('20')})
+    o_line = [l for l in run.log.read_text().splitlines() if l.startswith('o ')][0]
+    o_local = datetime.strptime(' '.join(o_line.split()[1:3]), '%Y/%m/%d %H:%M:%S')
+    entry_utc = datetime.strptime(out['annotations'][0]['entry'], '%Y%m%dT%H%M%SZ')
+    entry_local = datetime.fromtimestamp((entry_utc - datetime(1970, 1, 1)).total_seconds())
+    assert entry_local == o_local
+
+
+def test_paused_open_session_annotates_task(run):
+    run.log.parent.mkdir(parents=True, exist_ok=True)
+    open_start = (datetime.now() - timedelta(minutes=60)).strftime('%Y/%m/%d %H:%M:%S')
+    run.log.write_text(f'i {open_start} misc:work  manual session\n', encoding='utf-8')
+    out, _ = run({**TASK, 'start': ago(30)}, TASK)
+    assert out['annotations'][-1]['description'] == f'timelog: (duration: 30m) {run.log}'
+
+
+def test_overlapping_open_session_does_not_annotate(run):
+    run.log.parent.mkdir(parents=True, exist_ok=True)
+    open_start = (datetime.now() - timedelta(minutes=5)).strftime('%Y/%m/%d %H:%M:%S')
+    run.log.write_text(f'i {open_start} misc:work  manual session\n', encoding='utf-8')
+    out, _ = run({**TASK, 'start': ago(30)}, TASK)
+    assert 'annotations' not in out
